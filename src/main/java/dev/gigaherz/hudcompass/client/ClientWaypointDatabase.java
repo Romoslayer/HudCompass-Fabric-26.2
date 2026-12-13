@@ -81,7 +81,7 @@ public class ClientWaypointDatabase
                 var list = input.childrenListOrEmpty("Worlds");
                 PointsOfInterest.INSTANCE.clear();
                 PointsOfInterest.INSTANCE.deserialize(input);
-                if (!reporter.isEmpty())
+                if (reporter.hasAnyProblems())
                 {
                     LOGGER.warn("Problems while deserialising POIs: {}", reporter.getReport());
                 }
@@ -125,7 +125,7 @@ public class ClientWaypointDatabase
                 var reporter = new ProblemReporter.Collector();
                 var output = TagValueOutput.createWithContext(reporter, mc.getConnection().registryAccess());
                 PointsOfInterest.INSTANCE.serialize(output);
-                if (!reporter.isEmpty())
+                if (reporter.hasAnyProblems())
                 {
                     LOGGER.warn("Problems while serialising POIs: {}", reporter.getReport());
                 }

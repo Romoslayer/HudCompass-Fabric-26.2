@@ -10,7 +10,7 @@
 		"gigaherz"
 	],
 	"contributors": [
-		"Romoslayer (Fabric 26.2 port, 26.3 update)"
+		"Romoslayer (Fabric 26.2 port, 26.3 and 26.4 updates)"
 	],
 	"contact": {
 		"homepage": "https://github.com/Romoslayer/HudCompass-Fabric-26.2",
@@ -34,9 +34,9 @@
 		]
 	},
 	"depends": {
-		"fabricloader": ">=0.19.5",
+		"fabricloader": ">=0.20.1",
 		"fabric-api": "*",
-		"minecraft": "~26.3",
+		"minecraft": "~26.4",
 		"java": ">=25"
 	},
 	"suggests": {

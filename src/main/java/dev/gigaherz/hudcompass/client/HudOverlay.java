@@ -1,7 +1,6 @@
 package dev.gigaherz.hudcompass.client;
 
 import com.google.common.collect.Lists;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
@@ -15,9 +14,9 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureManager;
@@ -219,7 +218,7 @@ public class HudOverlay
         float height1 = height + 3;
         float x0 = x - width1 / 2;
 
-        int backgroundColor = ((int) Mth.clamp(mc.options.textBackgroundOpacity().get() * ((color >> 24) & 0xFF), 0, 255)) << 24;
+        int backgroundColor = ((int) Math.clamp(mc.options.textBackgroundOpacity().get() * ((color >> 24) & 0xFF), 0, 255)) << 24;
         fillRect(graphics, x0, y, x0 + width1, y + height1, backgroundColor);
 
         var xPos = (x - width / 2);
@@ -245,7 +244,7 @@ public class HudOverlay
         float width1 = width + 4;
         float height1 = height + 3;
         float x0 = x - width1 / 2;
-        fillRect(graphics, x0, y, x0 + width1, y + height1, ((int) Mth.clamp(mc.options.textBackgroundOpacity().get() * ((color >> 24) & 0xFF), 0, 255)) << 24);
+        fillRect(graphics, x0, y, x0 + width1, y + height1, ((int) Math.clamp(mc.options.textBackgroundOpacity().get() * ((color >> 24) & 0xFF), 0, 255)) << 24);
         graphics.text(font, reodering, (int) (x - width / 2), (int) (y + 2), color, true);
     }
 
@@ -261,7 +260,7 @@ public class HudOverlay
 
         double distance = Math.sqrt(distance2);
 
-        var distanceFade = 1 - Mth.clamp((distance - ConfigData.waypointFadeDistance) / (ConfigData.waypointViewDistance - ConfigData.waypointFadeDistance), 0, 1);
+        var distanceFade = 1 - Math.clamp((distance - ConfigData.waypointFadeDistance) / (ConfigData.waypointViewDistance - ConfigData.waypointFadeDistance), 0, 1);
 
         var alpha = (int) (255 * distanceFade);
 
@@ -390,10 +389,10 @@ public class HudOverlay
     )
     {
         int color = ARGB.colorFromFloat(a, r, g, b);
-        GpuTextureView gputextureview = Minecraft.getInstance().getTextureManager().getTexture(pAtlasLocation).getTextureView();
+        GpuTextureView gputextureview = Minecraft.getInstance().getTextureManager().getTexture(pAtlasLocation).textureView();
         graphics.guiRenderState.addGuiElement(
                 new BlitRenderStateF(
-                        RenderPipelines.GUI_TEXTURED,
+                        GuiPipeline.TEXTURED,
                         TextureSetup.singleTexture(gputextureview, RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST)),
                         new Matrix3x2f(graphics.pose()),
                         x0, y0,
@@ -407,7 +406,7 @@ public class HudOverlay
     }
 
     public record BlitRenderStateF(
-            RenderPipeline pipeline,
+            GuiPipeline pipeline,
             TextureSetup textureSetup,
             Matrix3x2f pose,
             float x0, float y0,
@@ -420,7 +419,7 @@ public class HudOverlay
     ) implements GuiElementRenderState
     {
         public BlitRenderStateF(
-                RenderPipeline pipeline,
+                GuiPipeline pipeline,
                 TextureSetup textureSetup,
                 Matrix3x2f pose,
                 float x0, float y0,
@@ -476,7 +475,7 @@ public class HudOverlay
     {
         graphics.guiRenderState.addGuiElement(
                 new FillRenderStateF(
-                        RenderPipelines.GUI,
+                        GuiPipeline.DEFAULT,
                         TextureSetup.noTexture(),
                         new Matrix3x2f(graphics.pose()),
                         x0,
@@ -490,7 +489,7 @@ public class HudOverlay
     }
 
     public record FillRenderStateF(
-            RenderPipeline pipeline,
+            GuiPipeline pipeline,
             TextureSetup textureSetup,
             Matrix3x2f pose,
             float x0,
@@ -503,7 +502,7 @@ public class HudOverlay
     ) implements GuiElementRenderState
     {
         public FillRenderStateF(
-                RenderPipeline pipeline,
+                GuiPipeline pipeline,
                 TextureSetup textureSetup,
                 Matrix3x2f pose,
                 float x0,

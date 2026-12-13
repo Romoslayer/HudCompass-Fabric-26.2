@@ -173,14 +173,14 @@ public abstract class ScrollPanel extends AbstractContainerEventHandler implemen
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick)
+    public void extractRenderState(GuiGraphicsExtractor graphics)
     {
         graphics.enableScissor(this.left, this.top, this.right, this.bottom);
 
-        this.drawBackground(graphics, partialTick);
+        this.drawBackground(graphics, graphics.partialTicks());
 
         int baseY = this.top + border - (int) this.scrollDistance;
-        this.drawPanel(graphics, right, baseY, mouseX, mouseY);
+        this.drawPanel(graphics, right, baseY, graphics.mouseX(), graphics.mouseY());
 
         int extraHeight = (this.getContentHeight() + border) - height;
         if (extraHeight > 0)

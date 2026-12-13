@@ -12,6 +12,7 @@ import dev.gigaherz.hudcompass.waypoints.PointsOfInterest;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -19,13 +20,12 @@ import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.narration.NarrationTrigger;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -150,15 +150,14 @@ public class ClientWaypointManagerScreen extends Screen
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks)
+    public void extractRenderState(GuiGraphicsExtractor graphics)
     {
         this.extractMenuBackground(graphics, 0, scrollPanel.getTop(), width, scrollPanel.getHeight());
-        graphics.blit(RenderPipelines.GUI_TEXTURED, Screen.INWORLD_HEADER_SEPARATOR, 0, scrollPanel.getTop() - 2, 0.0F, 0.0F, width, 2, 32, 2);
-        graphics.blit(RenderPipelines.GUI_TEXTURED, Screen.INWORLD_FOOTER_SEPARATOR, 0, scrollPanel.getBottom(), 0.0F, 0.0F, width, 2, 32, 2);
+        Screen.extractListSeparators(graphics, 0, scrollPanel.getTop(), scrollPanel.getBottom(), width, 2, true);
 
-        scrollPanel.extractRenderState(graphics, mouseX, mouseY, partialTicks);
+        scrollPanel.extractRenderState(graphics);
 
-        super.extractRenderState(graphics, mouseX, mouseY, partialTicks);
+        super.extractRenderState(graphics);
 
         graphics.centeredText(minecraft.font, title, width / 2, 7, 0xFFFFFFFF);
 
@@ -282,9 +281,9 @@ public class ClientWaypointManagerScreen extends Screen
         }
 
         @Override
-        public void render(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks)
+        public void render(GuiGraphicsExtractor graphics)
         {
-            super.render(graphics, mouseX, mouseY, partialTicks);
+            super.render(graphics);
 
             graphics.text(minecraft.font, title, 4 + 20, 10, 0xFFFFFFFF, false);
         }
@@ -480,20 +479,33 @@ public class ClientWaypointManagerScreen extends Screen
         }
 
         @Override
-        public void render(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks)
+        public void render(GuiGraphicsExtractor graphics)
         {
             if (!isVisible())
                 return;
-            int actualMouseX = getActualX(mouseX);
-            int actualMouseY = getActualY(mouseY);
+            int actualMouseX = getActualX(graphics.mouseX());
+            int actualMouseY = getActualY(graphics.mouseY());
             if (actualMouseX >= 0 && actualMouseX < getWidth() && actualMouseY >= 0 && actualMouseY <= getHeight())
             {
                 graphics.fill(0, 0, getWidth(), getHeight(), 0x1fFFFFFF);
             }
+
+            // Widgets read the mouse position from the extractor, in screen coordinates (26.4 has no
+            // way to hand them a translated one), so for hover to line up each widget is drawn at its
+            // screen position -- this item's translation undone -- and then put back.
+            int offsetX = -getActualX(0);
+            int offsetY = -getActualY(0);
+            graphics.pose().pushMatrix();
+            graphics.pose().translate(-offsetX, -offsetY);
             for (AbstractWidget i : renderables)
             {
-                i.extractRenderState(graphics, actualMouseX, actualMouseY, partialTicks);
+                int x = i.getX();
+                int y = i.getY();
+                i.setPosition(x + offsetX, y + offsetY);
+                i.extractRenderState(graphics);
+                i.setPosition(x, y);
             }
+            graphics.pose().popMatrix();
         }
 
         @Override
@@ -584,7 +596,7 @@ public class ClientWaypointManagerScreen extends Screen
         }
 
         @Override
-        public NarrationPriority narrationPriority()
+        public NarrationPriority narrationPriority(NarrationTrigger trigger)
         {
             return NarrationPriority.NONE;
         }
@@ -677,7 +689,7 @@ public class ClientWaypointManagerScreen extends Screen
         {
         }
 
-        public abstract void render(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks);
+        public abstract void render(GuiGraphicsExtractor graphics);
 
         public void save()
         {
@@ -799,7 +811,7 @@ public class ClientWaypointManagerScreen extends Screen
                 {
                     mStack.pushMatrix();
                     mStack.translate(0, item.getTop());
-                    item.render(graphics, mouseX, mouseY, 1.0F);
+                    item.render(graphics);
                     mStack.popMatrix();
                 }
             }
@@ -863,26 +875,26 @@ public class ClientWaypointManagerScreen extends Screen
         {
             if (item.getTop() < this.scrollDistance)
             {
-                this.scrollDistance = Mth.clamp(item.getTop(), 0, Math.max(0, getContentHeight() - (height - border)));
+                this.scrollDistance = Math.clamp(item.getTop(), 0, Math.max(0, getContentHeight() - (height - border)));
             }
             else if ((item.getTop() + item.getHeight()) > (this.scrollDistance + this.height))
             {
                 var scrollOffset = item.getTop() + item.getHeight() - this.height;
-                this.scrollDistance = Mth.clamp(scrollOffset, 0, Math.max(0, getContentHeight() - (height - border)));
+                this.scrollDistance = Math.clamp(scrollOffset, 0, Math.max(0, getContentHeight() - (height - border)));
             }
         }
 
         public void scrollToItem(ListItem item)
         {
             int scrollOffset = item.getTop() - height / 2 - item.getHeight();
-            this.scrollDistance = Mth.clamp(scrollOffset, 0, Math.max(0, getContentHeight() - (height - border)));
+            this.scrollDistance = Math.clamp(scrollOffset, 0, Math.max(0, getContentHeight() - (height - border)));
         }
 
         @Override
-        public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks)
+        public void extractRenderState(GuiGraphicsExtractor graphics)
         {
-            this.scrollDistance = Mth.clamp(scrollDistance, 0, Math.max(0, getContentHeight() - (height - border)));
-            super.extractRenderState(graphics, mouseX, mouseY, partialTicks);
+            this.scrollDistance = Math.clamp(scrollDistance, 0, Math.max(0, getContentHeight() - (height - border)));
+            super.extractRenderState(graphics);
         }
 
         @Override
@@ -953,7 +965,7 @@ public class ClientWaypointManagerScreen extends Screen
         }
 
         @Override
-        public NarrationPriority narrationPriority()
+        public NarrationPriority narrationPriority(NarrationTrigger trigger)
         {
             return NarrationPriority.NONE;
         }

@@ -42,25 +42,36 @@ public class ClientHandler implements ClientModInitializer
                 new KeyMapping("key.hudcompass.edit_waypoints", InputConstants.UNKNOWN.getValue(), CATEGORY));
 
         HudElementRegistry.attachElementAfter(VanillaHudElements.BOSS_BAR, HudCompass.location("compass"),
-                (HudElement) (GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) ->
-                        HudOverlay.INSTANCE.render(graphics, deltaTracker));
+                (HudElement) graphics -> HudOverlay.INSTANCE.render(graphics, graphics.deltaTracker()));
 
         // Matches upstream's NeoForge RenderGuiLayerEvent.Pre/Post hook on the boss-overlay layer:
         // push the vanilla boss bar down 28px while the compass is visible, so the two don't
         // overlap. Fabric's equivalent to "run code before/after a named HUD layer renders" is
-        // wrapping it via replaceElement, given the original element to delegate to.
-        HudElementRegistry.replaceElement(VanillaHudElements.BOSS_BAR, original -> (graphics, deltaTracker) -> {
-            if (!HudOverlay.INSTANCE.canRender())
+        // wrapping it via replaceElement, given the original element to delegate to. Not a lambda:
+        // since 26.4 a HudElement also has update(), which must still reach the original.
+        HudElementRegistry.replaceElement(VanillaHudElements.BOSS_BAR, original -> new HudElement()
+        {
+            @Override
+            public void update(DeltaTracker deltaTracker)
             {
-                original.extractRenderState(graphics, deltaTracker);
-                return;
+                original.update(deltaTracker);
             }
 
-            var pose = graphics.pose();
-            pose.pushMatrix();
-            pose.translate(0, 28);
-            original.extractRenderState(graphics, deltaTracker);
-            pose.popMatrix();
+            @Override
+            public void extractRenderState(GuiGraphicsExtractor graphics)
+            {
+                if (!HudOverlay.INSTANCE.canRender())
+                {
+                    original.extractRenderState(graphics);
+                    return;
+                }
+
+                var pose = graphics.pose();
+                pose.pushMatrix();
+                pose.translate(0, 28);
+                original.extractRenderState(graphics);
+                pose.popMatrix();
+            }
         });
 
         LocatorBarPoints.init();

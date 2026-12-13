@@ -14,7 +14,7 @@ import dev.gigaherz.hudcompass.waypoints.PointsOfInterest;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -254,7 +254,7 @@ public class LocatorBarPoints
                                         )
                         );
                 color = (color & 0xFFFFFF) | (alpha << 24);
-                graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x - 4, y - 4, 9, 9, color);
+                graphics.blitSprite(GuiPipeline.TEXTURED, sprite, x - 4, y - 4, 9, 9, color);
             }
         }
     }
