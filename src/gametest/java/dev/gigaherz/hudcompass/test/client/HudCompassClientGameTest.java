@@ -14,14 +14,22 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.ContainerEventHandler;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * End-to-end client check, run with {@code gradlew runClientGameTest} (one game window, on the
@@ -32,7 +40,8 @@ import java.util.UUID;
  * range, so the client world doesn't contain them) is synced to the client by the real handshake
  * and sync packets, and the client then ticks and renders the HUD with that waypoint. Before the
  * fix the decoded waypoint had no position and the client crashed right here. Also checks the
- * position follows the teammate as they move, that label fade survives the resync, and takes
+ * position follows the teammate as they move, that label fade survives the resync, that hovering a
+ * widget in the waypoint editor highlights the widget a click there would go to, and takes
  * screenshots of the HUD (boss bar pushed below the compass) and the waypoint editor.
  */
 public final class HudCompassClientGameTest implements FabricClientGameTest
@@ -40,6 +49,11 @@ public final class HudCompassClientGameTest implements FabricClientGameTest
     private static final String FAR_NAME = "FarTeammate";
 
     private record Far(UUID id, Vec3 position)
+    {
+    }
+
+    /** A widget, the middle of where it is on screen (GUI coordinates), and that point in window coordinates. */
+    private record Spot(AbstractWidget widget, double x, double y, double windowX, double windowY)
     {
     }
 
@@ -127,6 +141,24 @@ public final class HudCompassClientGameTest implements FabricClientGameTest
             context.setScreen(ClientWaypointManagerScreen::new);
             context.waitTicks(20);
             context.takeScreenshot("hudcompass-editor");
+
+            // Hover in the editor. Its rows draw their widgets offset into place, and since 26.4 a
+            // widget works out hover from the real mouse position itself rather than being handed
+            // one, so the two can disagree. Put the mouse on a text box and check that it -- the
+            // widget a click there would go to -- is the one, and the only one, drawn as hovered.
+            Spot spot = context.computeOnClient(client -> findTextBox(client, "Ahead"));
+            context.getInput().setCursorPos(spot.windowX(), spot.windowY());
+            context.waitTicks(2);
+            context.runOnClient(client -> {
+                double mouseX = client.mouseHandler.getScaledXPos(client.getWindow());
+                double mouseY = client.mouseHandler.getScaledYPos(client.getWindow());
+                check(Math.abs(mouseX - spot.x()) < 1 && Math.abs(mouseY - spot.y()) < 1,
+                        "test setup: the mouse is at " + mouseX + "," + mouseY + ", expected " + spot.x() + "," + spot.y());
+                List<AbstractWidget> hovered = widgets(client.gui.screen()).stream().filter(AbstractWidget::isHovered).toList();
+                check(hovered.equals(List.of(spot.widget())),
+                        "with the mouse on the 'Ahead' text box, the hovered widgets are " + describe(hovered));
+            });
+            context.takeScreenshot("hudcompass-editor-hover");
             context.setScreen(() -> null);
 
             server.runOnServer(s -> {
@@ -162,6 +194,83 @@ public final class HudCompassClientGameTest implements FabricClientGameTest
         return PointsOfInterest.INSTANCE.get(client.level).getPoints().stream()
                 .filter(p -> p.getLabel() != null && label.equals(p.getLabel().getString()))
                 .findFirst();
+    }
+
+    /** Where on screen the editor's text box reading {@code value} takes clicks, found by asking the editor. */
+    private static Spot findTextBox(Minecraft client, String value)
+    {
+        Screen screen = client.gui.screen();
+        AbstractWidget found = null;
+        double sumX = 0, sumY = 0;
+        int count = 0;
+        for (int y = 0; y < screen.height; y++)
+        {
+            for (int x = 0; x < screen.width; x++)
+            {
+                if (clickTarget(screen, x + 0.5, y + 0.5).orElse(null) instanceof EditBox box && value.equals(box.getValue()))
+                {
+                    found = box;
+                    sumX += x + 0.5;
+                    sumY += y + 0.5;
+                    count++;
+                }
+            }
+        }
+        check(found != null, "test setup: no text box reading '" + value + "' in the waypoint editor");
+        double x = sumX / count, y = sumY / count;
+        double scale = client.getWindow().getScreenWidth() / (double) client.getWindow().getGuiScaledWidth();
+        return new Spot(found, x, y, x * scale, y * scale);
+    }
+
+    /**
+     * The widget a click at (x, y) goes to. The editor hands clicks to its scroll panel, which offers
+     * them to each row, and a row maps the point into its own coordinates to find the widget
+     * ({@code CompositeListItem#getChildAt}).
+     */
+    private static Optional<GuiEventListener> clickTarget(Screen screen, double x, double y)
+    {
+        for (GuiEventListener panel : screen.children())
+        {
+            if (!(panel instanceof ContainerEventHandler list) || !panel.isMouseOver(x, y))
+                continue;
+            for (GuiEventListener row : list.children())
+            {
+                if (row instanceof ContainerEventHandler rowItems)
+                {
+                    Optional<GuiEventListener> hit = rowItems.getChildAt(x, y);
+                    if (hit.isPresent())
+                        return hit;
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static List<AbstractWidget> widgets(Screen screen)
+    {
+        List<AbstractWidget> found = new ArrayList<>();
+        collectWidgets(screen.children(), found);
+        return found;
+    }
+
+    private static void collectWidgets(List<? extends GuiEventListener> listeners, List<AbstractWidget> found)
+    {
+        for (GuiEventListener listener : listeners)
+        {
+            if (listener instanceof AbstractWidget widget)
+                found.add(widget);
+            else if (listener instanceof ContainerEventHandler container)
+                collectWidgets(container.children(), found);
+        }
+    }
+
+    private static String describe(List<AbstractWidget> widgets)
+    {
+        if (widgets.isEmpty())
+            return "none";
+        return widgets.stream()
+                .map(w -> w.getClass().getSimpleName() + " '" + (w instanceof EditBox box ? box.getValue() : w.getMessage().getString()) + "'")
+                .collect(Collectors.joining(", "));
     }
 
     private static void check(boolean ok, String message)
